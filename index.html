@@ -36,7 +36,8 @@
   h1 { font-size: clamp(2.1rem, 5vw, 3.1rem); line-height: 1.15; margin: 0 0 18px; letter-spacing: -0.02em; }
   .authors { font-size: 1.02rem; margin: 0 auto 6px; max-width: 820px; }
   .authors span { white-space: nowrap; margin: 0 6px; }
-  .affil { color: var(--muted); font-size: 0.95rem; margin-bottom: 22px; }
+  .affil { color: var(--muted); font-size: 0.95rem; margin-bottom: 4px; }
+  .affil.corr { margin-bottom: 22px; }
   .links { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-bottom: 8px; }
   .btn { display: inline-flex; align-items: center; gap: 8px; padding: 8px 18px; border-radius: 999px; background: var(--chip); color: var(--chip-text); font-weight: 500; font-size: 0.95rem; }
   .btn:hover { text-decoration: none; opacity: 0.88; }
@@ -86,11 +87,12 @@
   <header>
     <h1>Gaze World Model</h1>
     <div class="authors">
-      <span>Jiawen Zhang<sup>1,*</sup></span><span>Houze Yang<sup>1,*</sup></span><span>Xu Cao<sup>1</sup></span>
+      <span>Jiawen Zhang<sup>1,*</sup></span><span>Houze Yang<sup>1,*</sup></span><span>Xu Cao<sup>1,&dagger;</sup></span>
       <span>Yifan Shen<sup>1</sup></span><span>Zhongyi Zhou<sup>2</sup></span><span>Steve Wong<sup>1</sup></span>
-      <span>Ismini Lourentzou<sup>1</sup></span><span>Inki Kim<sup>1</sup></span><span>James M. Rehg<sup>1</sup></span>
+      <span>Ismini Lourentzou<sup>1</sup></span><span>Inki Kim<sup>1</sup></span><span>James M. Rehg<sup>1,&dagger;</sup></span>
     </div>
-    <div class="affil"><sup>1</sup>University of Illinois Urbana-Champaign &nbsp;&nbsp; <sup>2</sup>Google &nbsp;&nbsp; <sup>*</sup>Equal contribution</div>
+    <div class="affil"><sup>1</sup>University of Illinois Urbana-Champaign &nbsp;&nbsp; <sup>2</sup>Google &nbsp;&nbsp; <sup>*</sup>Equal contribution &nbsp;&nbsp; <sup>&dagger;</sup>Corresponding authors</div>
+    <div class="affil corr">Correspondence to: <a href="mailto:xucao2@illinois.edu">xucao2@illinois.edu</a>, <a href="mailto:jrehg@illinois.edu">jrehg@illinois.edu</a></div>
     <div class="links">
       <a class="btn" href="https://arxiv.org/pdf/2611.31836"><svg viewBox="0 0 24 24"><path d="M6 2h9l5 5v15H6V2zm8 1.5V8h4.5L14 3.5zM8 12h8v1.5H8V12zm0 3h8v1.5H8V15zm0 3h5v1.5H8V18z"/></svg>Paper</a>
       <a class="btn" href="https://arxiv.org/abs/2611.31836"><svg viewBox="0 0 24 24"><path d="M4 4h16v16H4V4zm3 4l3.5 4L7 16h2l2.5-2.9L14 16h2l-3.5-4L16 8h-2l-2.5 2.9L9 8H7z"/></svg>arXiv</a>
