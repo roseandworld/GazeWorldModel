@@ -53,13 +53,19 @@
   p { margin: 0 0 14px; }
   .video-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; }
   .video-grid video { display: block; width: 100%; height: auto; border-radius: 8px; background: #000; }
+  .video-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+  .video-row video { display: block; width: 100%; height: auto; border-radius: 8px; background: #000; }
+  @media (max-width: 720px) { .video-row { grid-template-columns: minmax(0, 1fr); } }
   .table-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 8px; margin: 12px 0 8px; }
   table { border-collapse: collapse; width: 100%; font-size: 0.88rem; font-variant-numeric: tabular-nums; }
   th, td { padding: 7px 10px; text-align: center; border-bottom: 1px solid var(--line); white-space: nowrap; }
   th { background: var(--bg-soft); font-weight: 600; }
   td:first-child, th:first-child { text-align: left; }
   tr.group td { background: var(--bg-soft); color: var(--muted); font-style: italic; text-align: left; font-size: 0.85rem; }
-  tr.ours td { background: var(--ours); font-weight: 600; }
+  tr.ours td { background: var(--ours); }
+  tr.ours td:first-child { font-weight: 600; }
+  td b { font-weight: 700; }
+  .second { text-decoration: underline; text-underline-offset: 3px; }
   tr:last-child td { border-bottom: none; }
   .note { color: var(--muted); font-size: 0.88rem; }
   .press { display: grid; gap: 12px; }
@@ -149,8 +155,8 @@
     <p>GWM observes 2&nbsp;s of video and forecasts where the person will look over the next second. In each example,
       the blue point is the estimate over the observed clip, the red point is the forecast, and the green circle is the
       annotated gaze, shown for reference. The gaze target changes during the forecast interval. Videos play at 0.6x
-      speed; examples are selected from the ChildPlay test set.</p>
-    <div class="video-grid">
+      speed; examples are selected from the VideoAttentionTarget and ChildPlay test sets.</p>
+    <div class="video-row">
       <video src="static/videos/forecast_1.mp4" autoplay muted loop playsinline preload="metadata"></video>
       <video src="static/videos/forecast_2.mp4" autoplay muted loop playsinline preload="metadata"></video>
       <video src="static/videos/forecast_3.mp4" autoplay muted loop playsinline preload="metadata"></video>
@@ -179,16 +185,21 @@
       </thead>
       <tbody>
         <tr class="group"><td colspan="12">Image gaze models</td></tr>
+        <tr><td>Gaze-LLE-B</td><td>87M</td><td>0.945</td><td>0.089</td><td>0.885</td><td>0.953</td><td>0.108</td><td><span class="second">0.998</span></td><td>68.46</td><td>62.24</td><td>51.31</td><td>49.59</td></tr>
         <tr><td>Gaze-LLE-L</td><td>304M</td><td>0.951</td><td>0.085</td><td>0.889</td><td>0.953</td><td>0.099</td><td>0.996</td><td>72.51</td><td>61.82</td><td>57.38</td><td>54.10</td></tr>
-        <tr><td>PaGE-B (distilled)</td><td>171M</td><td>0.971</td><td>0.063</td><td>0.946</td><td>0.969</td><td>0.072</td><td>0.995</td><td>76.91</td><td>74.07</td><td>63.08</td><td>60.16</td></tr>
-        <tr><td>PaGE-H+</td><td>1.7B</td><td>0.971</td><td>0.065</td><td>0.943</td><td>0.970</td><td>0.068</td><td>0.997</td><td>78.38</td><td>74.42</td><td>66.32</td><td>65.67</td></tr>
-        <tr class="group"><td colspan="12">Video gaze model and vision-language models</td></tr>
+        <tr><td>PaGE-B (distilled)</td><td>171M</td><td>0.971</td><td>0.063</td><td><b>0.946</b></td><td>0.969</td><td>0.072</td><td>0.995</td><td>76.91</td><td>74.07</td><td>63.08</td><td>60.16</td></tr>
+        <tr><td>PaGE-H+</td><td>1.7B</td><td>0.971</td><td>0.065</td><td>0.943</td><td><span class="second">0.970</span></td><td><b>0.068</b></td><td>0.997</td><td>78.38</td><td>74.42</td><td>66.32</td><td>65.67</td></tr>
+        <tr class="group"><td colspan="12">Video gaze model</td></tr>
         <tr><td>MTGS</td><td>157M</td><td>0.924</td><td>0.080</td><td>0.882</td><td>0.905</td><td>0.112</td><td>0.996</td><td>72.82</td><td>67.85</td><td>51.47</td><td>57.40</td></tr>
+        <tr class="group"><td colspan="12">Vision-language models</td></tr>
+        <tr><td>Qwen3.8-27B</td><td>27B</td><td>--</td><td>0.155</td><td>0.789</td><td>--</td><td>0.134</td><td>0.981</td><td>62.74</td><td>52.88</td><td>44.35</td><td>49.47</td></tr>
         <tr><td>Gemini 3.8 Flash</td><td>--</td><td>--</td><td>0.123</td><td>0.828</td><td>--</td><td>0.107</td><td>0.984</td><td>75.41</td><td>56.85</td><td>55.97</td><td>53.89</td></tr>
+        <tr class="group"><td colspan="12">Non-gaze detector</td></tr>
+        <tr><td>V-JEPA 2.1-L</td><td>304M</td><td>--</td><td>--</td><td>--</td><td>--</td><td>--</td><td>--</td><td>69.75</td><td>62.38</td><td>60.57</td><td>46.39</td></tr>
         <tr class="group"><td colspan="12">Ours</td></tr>
         <tr class="ours"><td>GWM-B</td><td>105M</td><td>0.966</td><td>0.063</td><td>0.942</td><td>0.964</td><td>0.077</td><td>0.994</td><td>85.34</td><td>78.50</td><td>72.45</td><td>71.80</td></tr>
-        <tr class="ours"><td>GWM-L</td><td>320M</td><td>0.973</td><td>0.061</td><td>0.945</td><td>0.968</td><td>0.073</td><td>0.997</td><td>88.65</td><td>82.17</td><td>76.09</td><td>75.05</td></tr>
-        <tr class="ours"><td>GWM-g</td><td>1B</td><td>0.974</td><td>0.060</td><td>0.945</td><td>0.972</td><td>0.069</td><td>0.999</td><td>89.72</td><td>82.96</td><td>75.91</td><td>74.87</td></tr>
+        <tr class="ours"><td>GWM-L</td><td>320M</td><td><span class="second">0.973</span></td><td><span class="second">0.061</span></td><td><span class="second">0.945</span></td><td>0.968</td><td>0.073</td><td>0.997</td><td><span class="second">88.65</span></td><td><span class="second">82.17</span></td><td><b>76.09</b></td><td><b>75.05</b></td></tr>
+        <tr class="ours"><td>GWM-g</td><td>1B</td><td><b>0.974</b></td><td><b>0.060</b></td><td><span class="second">0.945</span></td><td><b>0.972</b></td><td><span class="second">0.069</span></td><td><b>0.999</b></td><td><b>89.72</b></td><td><b>82.96</b></td><td><span class="second">75.91</span></td><td><span class="second">74.87</span></td></tr>
       </tbody>
     </table></div>
 
@@ -201,14 +212,15 @@
       <tbody>
         <tr><td>SAGE w/ Sharingan</td><td>0.137</td><td>0.167</td><td>0.142</td><td>0.162</td><td>0.181</td><td>0.166</td><td>56.51</td><td>65.65</td><td>78.30</td></tr>
         <tr><td>SAGE w/ PaGE</td><td>0.116</td><td>0.148</td><td>0.123</td><td>0.143</td><td>0.165</td><td>0.145</td><td>66.23</td><td>66.67</td><td>71.40</td></tr>
+        <tr><td>Qwen3.8-27B</td><td>0.189</td><td>0.215</td><td>0.193</td><td>0.177</td><td>0.178</td><td>0.177</td><td>55.47</td><td>41.18</td><td>49.79</td></tr>
         <tr><td>Gemini 3.8 Flash</td><td>0.168</td><td>0.210</td><td>0.180</td><td>0.152</td><td>0.167</td><td>0.155</td><td>62.00</td><td>44.20</td><td>53.00</td></tr>
         <tr><td>Persistence (GWM-L)</td><td>0.120</td><td>0.158</td><td>0.128</td><td>0.137</td><td>0.168</td><td>0.143</td><td>--</td><td>--</td><td>--</td></tr>
-        <tr class="ours"><td>GWM-B</td><td>0.117</td><td>0.145</td><td>0.120</td><td>0.125</td><td>0.146</td><td>0.128</td><td>71.30</td><td>71.20</td><td>84.20</td></tr>
-        <tr class="ours"><td>GWM-L</td><td>0.102</td><td>0.132</td><td>0.108</td><td>0.123</td><td>0.143</td><td>0.127</td><td>74.70</td><td>72.40</td><td>86.82</td></tr>
-        <tr class="ours"><td>GWM-g</td><td>0.095</td><td>0.126</td><td>0.104</td><td>0.123</td><td>0.139</td><td>0.125</td><td>76.18</td><td>74.68</td><td>89.12</td></tr>
+        <tr class="ours"><td>GWM-B</td><td>0.117</td><td>0.145</td><td>0.120</td><td><span class="second">0.125</span></td><td>0.146</td><td>0.128</td><td>71.30</td><td>71.20</td><td>84.20</td></tr>
+        <tr class="ours"><td>GWM-L</td><td><span class="second">0.102</span></td><td><span class="second">0.132</span></td><td><span class="second">0.108</span></td><td><b>0.123</b></td><td><span class="second">0.143</span></td><td><span class="second">0.127</span></td><td><span class="second">74.70</span></td><td><span class="second">72.40</span></td><td><span class="second">86.82</span></td></tr>
+        <tr class="ours"><td>GWM-g</td><td><b>0.095</b></td><td><b>0.126</b></td><td><b>0.104</b></td><td><b>0.123</b></td><td><b>0.139</b></td><td><b>0.125</b></td><td><b>76.18</b></td><td><b>74.68</b></td><td><b>89.12</b></td></tr>
       </tbody>
     </table></div>
-    <p class="note">Shift scores are in percent over the union of the VideoAttentionTarget and ChildPlay test sets.
+    <p class="note">Best results are in <b>bold</b> and second best <span class="second">underlined</span>. Shift scores are in percent over the union of the VideoAttentionTarget and ChildPlay test sets.
       Persistence repeats the last observed estimate of GWM-L; forecasting lowers its future error by 15.6% on
       VideoAttentionTarget and 11% on ChildPlay. Full tables and ablations are in the paper.</p>
 
