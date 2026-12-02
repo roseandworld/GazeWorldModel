@@ -133,11 +133,10 @@
     <h2>Method</h2>
     <p>GWM observes 16 frames at 8&nbsp;fps (2&nbsp;s) and forecasts the next 8 frames (1&nbsp;s). A frozen
       V-JEPA&nbsp;2.1 encoder encodes the clip in two-frame tubelets, and the scene-head interaction module of PaGE
-      conditions the scene features on the person's head box. On the observed clip, a temporal trunk aggregates the 8
-      observed positions for gaze estimation and shift detection. For the next second, a second temporal trunk processes
-      the 8 observed positions and 4 future query positions, which start as copies of the last observed position, and a
-      world predictor refines the future positions; gaze heads and a shift head read the predicted future positions for
-      forecasting. During training, the world predictor also
+      conditions the scene features on the person's head box. A temporal trunk processes 8 observed positions and 4
+      future query positions, which start as copies of the last observed position; a world predictor refines the future
+      positions. The same gaze heads read the observed positions for estimation and the predicted future positions for
+      forecasting, and two shift heads perform detection and forecasting. During training, the world predictor also
       predicts the encoder features of the real future frames; future frames are never encoded on the prediction
       path.</p>
     <figure>
