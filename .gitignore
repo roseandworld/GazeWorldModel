@@ -1,0 +1,13 @@
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.venv/
+checkpoints/*
+!checkpoints/README.md
+*.pt
+*.pth
+*.safetensors
+demo_out/
+results/
+data/

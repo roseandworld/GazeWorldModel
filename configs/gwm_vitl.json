@@ -1,0 +1,31 @@
+{
+  "model": {
+    "encoder": "vitl",
+    "scene_size": 512,
+    "head_size": 256,
+    "dim": 256,
+    "num_heads": 8,
+    "mlp_ratio": 4.0,
+    "n_interaction_layers": 5,
+    "n_reg_tokens": 4,
+    "trunk_depth": 2,
+    "world_depth": 2,
+    "rope_dims": [8, 12, 12],
+    "rope_base": 100.0,
+    "drop_path": 0.1,
+    "heatmap_size": 64,
+    "num_obs_frames": 16,
+    "num_future_frames": 8,
+    "shift_classes": ["human2human", "human2other", "other2human"]
+  },
+  "data": {
+    "target_fps": 8.0,
+    "max_decode_side": 960
+  },
+  "training": {
+    "video_stage": {"epochs": 20, "effective_batch_size": 32, "optimizer": "adamw", "lr": 5e-4, "weight_decay": 0.05,
+                    "warmup_updates": 300, "min_lr": 1e-7, "lambda_latent": 0.1},
+    "shift_heads": {"epochs": 25, "batch_size": 64, "optimizer": "adamw", "lr": 3e-4, "weight_decay": 0.05,
+                    "warmup_updates": 200, "min_lr": 1e-7}
+  }
+}
