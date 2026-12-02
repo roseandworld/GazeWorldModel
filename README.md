@@ -8,7 +8,7 @@
 
 [![arXiv](https://img.shields.io/badge/arXiv-2611.31836-b31b1b.svg)](https://arxiv.org/abs/2611.31836)
 [![Project Page](https://img.shields.io/badge/Project-Page-1f72b8.svg)](https://roseandworld.github.io/GazeWorldModel/)
-[![Models](https://img.shields.io/badge/%F0%9F%A4%97%20Models-coming%20soon-yellow.svg)](#model-zoo)
+[![Models](https://img.shields.io/badge/%F0%9F%A4%97%20Models-HuggingFace-yellow.svg)](https://huggingface.co/Cecilia1212/GazeWorldModel)
 [![License](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 
 </div>
@@ -22,7 +22,7 @@ V-JEPA 2.1 encoder.
 
 ## News
 
-- **2026-12** Inference and evaluation code released. Model weights will follow.
+- **2026-12** Inference and evaluation code and the GWM-L weights released.
 - **2026-11** Paper released on [arXiv](https://arxiv.org/abs/2611.31836).
 
 ## Contents
@@ -87,7 +87,7 @@ frozen encoder.
 | model | params | VAT AUC | VAT L2 | VAT AP | ChildPlay AUC | ChildPlay L2 | ChildPlay AP | binary AP / F1 | four-class AP / F1 | weights |
 |---|---|---|---|---|---|---|---|---|---|---|
 | GWM-B | 105M | 0.966 | 0.063 | 0.942 | 0.964 | 0.077 | 0.994 | 85.34 / 78.50 | 72.45 / 71.80 | coming soon |
-| GWM-L | 320M | 0.973 | 0.061 | 0.945 | 0.968 | 0.073 | 0.997 | 88.65 / 82.17 | 76.09 / 75.05 | coming soon |
+| GWM-L | 320M | 0.973 | 0.061 | 0.945 | 0.968 | 0.073 | 0.997 | 88.65 / 82.17 | 76.09 / 75.05 | [gwm_vitl.pth](https://huggingface.co/Cecilia1212/GazeWorldModel/blob/main/gwm_vitl.pth) |
 | GWM-g | 1B | 0.974 | 0.060 | 0.945 | 0.972 | 0.069 | 0.999 | 89.72 / 82.96 | 75.91 / 74.87 | coming soon |
 
 **Next second: gaze and gaze-shift forecasting**
@@ -100,7 +100,11 @@ frozen encoder.
 | GWM-g | 0.095 / 0.126 / 0.104 | 0.123 / 0.139 / 0.125 | 76.18 / 74.68 / 89.12 |
 
 Persistence repeats the last observed estimate of GWM-L. Each checkpoint is a single file with every weight except
-the encoder.
+the encoder. Download GWM-L into `checkpoints/`:
+
+```bash
+huggingface-cli download Cecilia1212/GazeWorldModel gwm_vitl.pth --local-dir checkpoints
+```
 
 ## Demo
 
