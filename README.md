@@ -40,11 +40,10 @@ V-JEPA 2.1 encoder.
 
 GWM observes 16 frames at 8 fps (2 s) and forecasts the following 8 frames (1 s). The frozen V-JEPA 2.1 encoder
 encodes the observed clip in two-frame tubelets, and the scene-head interaction module (SIM) of
-[PaGE](https://arxiv.org/abs/2607.04860) conditions the scene features on the head box of the person. On the
-observed clip, a temporal trunk aggregates the 8 observed positions for gaze estimation and shift detection. For the
-next second, a second temporal trunk, initialised from the first, processes the 8 observed positions and 4 future
-query positions, which start as copies of the last observed position, and a world predictor refines the future
-positions:
+[PaGE](https://arxiv.org/abs/2607.04860) conditions the scene features on the head box of the person. A temporal
+trunk processes the 8 observed positions and 4 future query positions, which start as copies of the last observed
+position, and a world predictor refines the future positions. Task decoders read the observed positions for gaze
+estimation and shift detection, and the predicted future positions for forecasting:
 
 | output | positions | form |
 |---|---|---|
