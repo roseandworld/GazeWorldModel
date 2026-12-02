@@ -32,7 +32,6 @@ V-JEPA 2.1 encoder.
 - [Model Zoo](#model-zoo)
 - [Demo](#demo)
 - [Evaluation](#evaluation)
-- [Training](#training)
 - [Citation](#citation)
 
 ## Overview
@@ -155,11 +154,6 @@ Unit tests of the architecture run on CPU without any weights:
 ```bash
 python -m pytest tests -q
 ```
-
-## Training
-
-Training code will be released later. The training settings of the paper are recorded in
-[`configs/`](configs/gwm_vitl.json).
 
 ## Citation
 

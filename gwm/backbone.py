@@ -8,7 +8,7 @@ Follows the V-JEPA 2.1 definition (Mur-Labadia et al., arXiv:2603.14482):
 * the final-layer features after the last LayerNorm are used, with RoPE interpolated to the
   input resolution, so any multiple of 16 can be fed at run time.
 
-The encoder is frozen in every stage of GWM; its weights come from the official release.
+The encoder weights come from the official V-JEPA 2.1 release.
 """
 from __future__ import annotations
 
@@ -56,11 +56,6 @@ class VJEPADenseBackbone(nn.Module):
         self.amp_dtype = amp_dtype
         self.encoder.requires_grad_(False)
         self.encoder.eval()
-
-    def train(self, mode: bool = True):
-        super().train(mode)
-        self.encoder.eval()
-        return self
 
     def get_dimension(self) -> int:
         return self.embed_dim

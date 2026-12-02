@@ -39,41 +39,24 @@ def test_output_shapes():
     assert out["future_inout_logits"].shape == (B, 4)
     assert out["detect_logits"].shape == (B, 4)
     assert out["forecast_logits"].shape == (B, 2)
-    assert out["latent_pred"].shape == (B, 4, 32 * 32, 1024)
 
 
 def test_observed_outputs_ignore_future_queries():
-    """Observed gaze and detection do not depend on the future queries; the forecast does."""
+    """The attention mask: observed gaze and detection do not depend on the future queries; the forecast does."""
     model = _model()
     x = _inputs()
     with torch.no_grad():
-        f = model.forecaster
-        for blk in list(model.trunk) + list(f.trunk) + list(f.world):       # non-trivial trunk / world blocks
+        for blk in list(model.trunk) + list(model.world):                   # non-trivial trunk / world blocks
             for p in blk.parameters():
                 p.add_(0.05 * torch.randn_like(p))
         ref = model(*x)
-        f.future_embed.add_(1.0)
+        model.future_embed.add_(1.0)
         moved = model(*x)
     assert torch.allclose(ref["heatmap_logits"], moved["heatmap_logits"], atol=1e-5)
     assert torch.allclose(ref["detect_logits"], moved["detect_logits"], atol=1e-5)
     assert not torch.allclose(ref["future_heatmap_logits"], moved["future_heatmap_logits"], atol=1e-5)
 
 
-def test_forecast_starts_as_persistence():
-    """Zero-initialised additions: at initialisation every future position repeats the last observed estimate."""
-    with torch.no_grad():
-        out = _model()(*_inputs())
-    last = out["heatmap_logits"][:, -1:].expand_as(out["future_heatmap_logits"])
-    assert torch.allclose(out["future_heatmap_logits"], last, atol=1e-5)
-
-
-def test_latent_target_only_with_future_frames():
-    model = _model()
-    images, heads, boxes = _inputs()
-    with torch.no_grad():
-        assert "latent_target" not in model(images, heads, boxes)
-        out = model(images, heads, boxes, future_images=torch.randn(B, 3, 8, S, S))
-    assert out["latent_target"].shape == out["latent_pred"].shape
 
 
 def test_checkpoint_round_trip(tmp_path):

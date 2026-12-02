@@ -8,8 +8,6 @@
 * the head box places the head-crop tokens in the scene: they get RoPE coordinates inside the box's
   rectangle on the scene patch grid, so cross-attention between the streams is geometry aware;
 * a SIM layer is bidirectional scene<->head cross-attention followed by self-attention per stream.
-
-SIM is trained in the image stage and frozen in the video stage.
 """
 from __future__ import annotations
 
@@ -30,12 +28,12 @@ def head_rects_from_bboxes(bboxes: torch.Tensor, grid_h: int, grid_w: int) -> to
 
 
 class SceneHeadInteraction(nn.Module):
-    def __init__(self, dim: int, num_heads: int, num_front: int, mlp_ratio: float, drop_path: float, rope_base: float) -> None:
+    def __init__(self, dim: int, num_heads: int, num_front: int, mlp_ratio: float, rope_base: float) -> None:
         super().__init__()
-        self.cross_scene = RoPECrossBlock(dim, num_heads, num_front, num_front, drop_path, rope_base)
-        self.block_scene = RoPEBlock(dim, num_heads, num_front, mlp_ratio, drop_path, rope_base)
-        self.cross_head = RoPECrossBlock(dim, num_heads, num_front, num_front, drop_path, rope_base)
-        self.block_head = RoPEBlock(dim, num_heads, num_front, mlp_ratio, drop_path, rope_base)
+        self.cross_scene = RoPECrossBlock(dim, num_heads, num_front, num_front, 0.0, rope_base)
+        self.block_scene = RoPEBlock(dim, num_heads, num_front, mlp_ratio, 0.0, rope_base)
+        self.cross_head = RoPECrossBlock(dim, num_heads, num_front, num_front, 0.0, rope_base)
+        self.block_head = RoPEBlock(dim, num_heads, num_front, mlp_ratio, 0.0, rope_base)
 
     def forward(self, scene, head, scene_coords, head_coords):
         new_scene = self.cross_scene(scene, head, scene_coords, head_coords)
@@ -46,26 +44,23 @@ class SceneHeadInteraction(nn.Module):
 class SubjectConditioning(nn.Module):
     def __init__(self, backbone_dim: int, scene_grid=(32, 32), head_grid=(16, 16), dim: int = 256, num_heads: int = 8,
                  mlp_ratio: float = 4.0, n_self_layers: int = 1, n_interaction_layers: int = 5, n_reg_tokens: int = 4,
-                 feature_dropout: float = 0.1, drop_path: float = 0.1, rope_base: float = 100.0) -> None:
+                 rope_base: float = 100.0) -> None:
         super().__init__()
         self.dim, self.scene_grid, self.head_grid = dim, tuple(scene_grid), tuple(head_grid)
         self.n_front = n_reg_tokens + 1                                   # in/out token + registers
-        self.feature_dropout = nn.Dropout2d(feature_dropout)
         self.scene_proj = nn.Conv2d(backbone_dim, dim, 1)
         self.head_proj = nn.Conv2d(backbone_dim, dim, 1)
 
         def tok(n):
-            p = nn.Parameter(torch.zeros(1, n, dim))
-            nn.init.trunc_normal_(p, std=0.02, a=-0.06, b=0.06)
-            return p
+            return nn.Parameter(torch.zeros(1, n, dim))
 
         self.scene_registers, self.head_registers = tok(n_reg_tokens), tok(n_reg_tokens)
         self.scene_inout_token, self.head_inout_token = tok(1), tok(1)
-        self.scene_self = nn.ModuleList(RoPEBlock(dim, num_heads, self.n_front, mlp_ratio, drop_path, rope_base)
+        self.scene_self = nn.ModuleList(RoPEBlock(dim, num_heads, self.n_front, mlp_ratio, 0.0, rope_base)
                                         for _ in range(n_self_layers))
-        self.head_self = nn.ModuleList(RoPEBlock(dim, num_heads, self.n_front, mlp_ratio, drop_path, rope_base)
+        self.head_self = nn.ModuleList(RoPEBlock(dim, num_heads, self.n_front, mlp_ratio, 0.0, rope_base)
                                        for _ in range(n_self_layers))
-        self.interaction = nn.ModuleList(SceneHeadInteraction(dim, num_heads, self.n_front, mlp_ratio, drop_path, rope_base)
+        self.interaction = nn.ModuleList(SceneHeadInteraction(dim, num_heads, self.n_front, mlp_ratio, rope_base)
                                          for _ in range(n_interaction_layers))
 
     def _prefix(self, tokens: torch.Tensor, inout_token: torch.Tensor, registers: torch.Tensor) -> torch.Tensor:
@@ -75,8 +70,7 @@ class SubjectConditioning(nn.Module):
     def forward(self, scene_feat: torch.Tensor, head_feat: torch.Tensor, bboxes: torch.Tensor):
         """Raw encoder maps ``[N,C,h,w]`` and normalised head boxes ``[N,4]`` -> scene / head tokens
         ``[N, n_front + h*w, dim]`` with layout ``[in/out, registers..., patches...]``."""
-        scene_map = self.scene_proj(self.feature_dropout(scene_feat))
-        head_map = self.head_proj(self.feature_dropout(head_feat))
+        scene_map, head_map = self.scene_proj(scene_feat), self.head_proj(head_feat)
         if tuple(scene_map.shape[-2:]) != self.scene_grid or tuple(head_map.shape[-2:]) != self.head_grid:
             raise RuntimeError(f"feature grids {tuple(scene_map.shape[-2:])}/{tuple(head_map.shape[-2:])} "
                                f"do not match {self.scene_grid}/{self.head_grid}")

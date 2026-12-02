@@ -3,27 +3,20 @@
     observed scene clip [B,3,16,512,512] --frozen V-JEPA 2.1--> [B,8,C,32,32] --+
     observed head clip  [B,3,16,256,256] --frozen V-JEPA 2.1--> [B,8,C,16,16] --+-> SIM per tubelet (frozen)
         -> scene tokens [B,8,N,D] (N = 5 prefix + 1024 patches), head tokens [B,8,261,D]
-
-    observed clip: gaze-target estimation and shift detection
-        -> temporal trunk (2 x RoPE-3D block) over the 8 observed positions
-        -> gaze heatmap / in-out per tubelet; shift detection on 8 summary tokens -> 1 + 3 logits
-
-    next second: gaze and shift forecasting (``forecaster``)
         -> + LN-linear projection of the raw encoder features at the patch positions
         -> 4 future query bundles = copy of the last observed bundle + learned future embedding
-        -> temporal trunk (2 x RoPE-3D block, initialised from the observed trunk) over all 12 positions
+        -> temporal trunk (2 x RoPE-3D block) over all 12 positions
         -> world predictor (2 x RoPE-3D block) over all 12 positions, same attention mask
-        -> gaze heatmap / in-out: observed positions <- trunk, future positions <- world predictor
-        -> shift forecasting on 8 observed + 4 future summary tokens -> 2 logits
-        -> latent prediction: future world outputs -> future encoder features (training only)
+        -> task decoders:
+             gaze heatmap / in-out  observed positions <- trunk, future positions <- world predictor
+             shift detection        8 observed summary tokens            -> 1 + 3 logits
+             shift forecasting      8 observed + 4 future summary tokens -> 2 logits
 
-In the forecaster, observed queries attend only to observed positions and future queries attend to every
-position. Future frames are never encoded on the prediction path: they are only encoded to form the latent
-target when ``future_images`` is given (training).
+Observed queries attend only to observed positions; future queries attend to every position. Only the
+observed frames are encoded.
 """
 from __future__ import annotations
 
-import copy
 from typing import Dict, Optional, Sequence
 
 import torch
@@ -41,15 +34,13 @@ class SummaryAggregator(nn.Module):
     """Per-tubelet summary tokens -> window logits: linear projection, learned class token and temporal
     embeddings, one transformer layer, linear classifier on the class token."""
 
-    def __init__(self, dim: int, num_logits: int, num_heads: int = 8, mlp_ratio: float = 4.0, dropout: float = 0.1,
-                 max_tubelets: int = 64, in_dim: Optional[int] = None) -> None:
+    def __init__(self, dim: int, num_logits: int, num_heads: int = 8, mlp_ratio: float = 4.0, max_tubelets: int = 64,
+                 in_dim: Optional[int] = None) -> None:
         super().__init__()
         self.proj = nn.Linear(in_dim or dim, dim)
         self.cls = nn.Parameter(torch.zeros(1, 1, dim))
         self.time_embed = nn.Parameter(torch.zeros(1, max_tubelets, dim))
-        nn.init.trunc_normal_(self.cls, std=0.02)
-        nn.init.trunc_normal_(self.time_embed, std=0.02)
-        self.layer = nn.TransformerEncoderLayer(dim, num_heads, int(dim * mlp_ratio), dropout=dropout, activation="gelu",
+        self.layer = nn.TransformerEncoderLayer(dim, num_heads, int(dim * mlp_ratio), dropout=0.0, activation="gelu",
                                                 batch_first=True, norm_first=True)
         self.norm = nn.LayerNorm(dim)
         self.out = nn.Linear(dim, num_logits)
@@ -80,8 +71,7 @@ class ShiftHead(nn.Module):
         self.no_pose = None
         if future:
             self.no_pose = nn.Parameter(torch.zeros(dim))
-            nn.init.trunc_normal_(self.no_pose, std=0.02, a=-0.06, b=0.06)
-        self.aggregator = SummaryAggregator(dim, num_logits, num_heads, mlp_ratio, dropout=0.1, in_dim=dim * 4)
+        self.aggregator = SummaryAggregator(dim, num_logits, num_heads, mlp_ratio, in_dim=dim * 4)
 
     @staticmethod
     def where(hm_logits: torch.Tensor, inout_prob: Optional[torch.Tensor], prev_pos: Optional[torch.Tensor], scale: torch.Tensor):
@@ -133,7 +123,7 @@ class GazeHeads(nn.Module):
         self.dim, self.scene_grid, self.n_front, self.heatmap_size = dim, tuple(scene_grid), n_front, (heatmap_size, heatmap_size)
         self.heatmap_head = nn.Sequential(nn.ConvTranspose2d(dim, dim, kernel_size=2, stride=2),
                                           nn.Conv2d(dim, 1, kernel_size=1, bias=False))
-        self.inout_head = nn.Sequential(nn.Linear(dim * 2, 128), nn.GELU(), nn.Dropout(0.1), nn.Linear(128, 1))
+        self.inout_head = nn.Sequential(nn.Linear(dim * 2, 128), nn.GELU(), nn.Identity(), nn.Linear(128, 1))
 
     def forward(self, scene: torch.Tensor, head_front: torch.Tensor):
         """Scene tokens ``[N, n_tok, D]`` and head in/out tokens ``[N, D]`` -> heatmap logits ``[N,64,64]``, in/out logits ``[N]``."""
@@ -146,37 +136,15 @@ class GazeHeads(nn.Module):
         return logits.squeeze(1), io
 
 
-def trunk_blocks(depth: int, dim: int, num_heads: int, mlp_ratio: float, drop_path: float, rope_dims, rope_base: float):
-    blocks = nn.ModuleList(RoPE3DBlock(dim, num_heads, mlp_ratio, drop_path, rope_dims, rope_base) for _ in range(depth))
-    for blk in blocks:                                   # zero residual branches: every block starts as the identity
-        nn.init.zeros_(blk.attn.proj.weight); nn.init.zeros_(blk.attn.proj.bias)
-        nn.init.zeros_(blk.mlp.fc2.weight); nn.init.zeros_(blk.mlp.fc2.bias)
-    return blocks
-
-
-class Forecaster(nn.Module):
-    """Observed positions plus 4 future query positions through a temporal trunk and the world predictor."""
-
-    def __init__(self, observed_trunk: nn.ModuleList, observed_gaze: GazeHeads, backbone_dim: int, dim: int, num_heads: int,
-                 mlp_ratio: float, world_depth: int, drop_path: float, rope_dims, rope_base: float) -> None:
-        super().__init__()
-        self.trunk = copy.deepcopy(observed_trunk)                       # warm start from the observed trunk and heads
-        self.gaze = copy.deepcopy(observed_gaze)
-        self.enc_proj = nn.Sequential(nn.LayerNorm(backbone_dim), nn.Linear(backbone_dim, dim))
-        self.future_embed = nn.Parameter(torch.zeros(1, 1, 1, dim))
-        self.world = trunk_blocks(world_depth, dim, num_heads, mlp_ratio, drop_path, rope_dims, rope_base)
-        self.world_norm = nn.LayerNorm(dim)
-        self.latent_head = nn.Linear(dim, backbone_dim)
-        self.shift_head = ShiftHead(dim, 2, future=True, num_heads=num_heads, mlp_ratio=mlp_ratio)
-        for lin in (self.enc_proj[-1], self.latent_head):               # zero additions: the forecast starts as persistence
-            nn.init.zeros_(lin.weight); nn.init.zeros_(lin.bias)
+def trunk_blocks(depth: int, dim: int, num_heads: int, mlp_ratio: float, rope_dims, rope_base: float) -> nn.ModuleList:
+    return nn.ModuleList(RoPE3DBlock(dim, num_heads, mlp_ratio, 0.0, rope_dims, rope_base) for _ in range(depth))
 
 
 class GazeWorldModel(nn.Module):
     def __init__(self, backbone: nn.Module, scene_size: int = 512, head_size: int = 256, dim: int = 256, num_heads: int = 8,
                  mlp_ratio: float = 4.0, n_interaction_layers: int = 5, n_reg_tokens: int = 4, trunk_depth: int = 2,
                  world_depth: int = 2, rope_dims: Sequence[int] = (8, 12, 12), rope_base: float = 100.0,
-                 drop_path: float = 0.1, heatmap_size: int = 64, num_obs_frames: int = 16, num_future_frames: int = 8,
+                 heatmap_size: int = 64, num_obs_frames: int = 16, num_future_frames: int = 8,
                  shift_classes: Sequence[str] = SHIFT_CLASSES) -> None:
         super().__init__()
         self.backbone = backbone
@@ -189,23 +157,20 @@ class GazeWorldModel(nn.Module):
         self.shift_classes = list(shift_classes)
         self.rope_dims = tuple(int(d) for d in rope_dims)
 
-        # subject conditioning (image stage; frozen in the video stage)
+        # subject conditioning
         self.sim = SubjectConditioning(self.backbone_dim, self.scene_grid, self.head_grid, dim, num_heads, mlp_ratio,
-                                       1, n_interaction_layers, n_reg_tokens, drop_path=drop_path, rope_base=rope_base)
+                                       1, n_interaction_layers, n_reg_tokens, rope_base=rope_base)
         self.n_front = self.sim.n_front
-        # observed clip: temporal trunk, gaze heads, shift detection
-        self.trunk = trunk_blocks(trunk_depth, dim, num_heads, mlp_ratio, drop_path, self.rope_dims, rope_base)
+        # temporal trunk and world predictor
+        self.enc_proj = nn.Sequential(nn.LayerNorm(self.backbone_dim), nn.Linear(self.backbone_dim, dim))
+        self.future_embed = nn.Parameter(torch.zeros(1, 1, 1, dim))
+        self.trunk = trunk_blocks(trunk_depth, dim, num_heads, mlp_ratio, self.rope_dims, rope_base)
+        self.world = trunk_blocks(world_depth, dim, num_heads, mlp_ratio, self.rope_dims, rope_base)
+        # task decoders
         self.gaze = GazeHeads(dim, self.scene_grid, self.n_front, heatmap_size)
         self.detect_head = ShiftHead(dim, 1 + len(self.shift_classes), future=False, num_heads=num_heads, mlp_ratio=mlp_ratio)
-        # next second
-        self.forecaster = Forecaster(self.trunk, self.gaze, self.backbone_dim, dim, num_heads, mlp_ratio, world_depth,
-                                     drop_path, self.rope_dims, rope_base)
+        self.forecast_head = ShiftHead(dim, 2, future=True, num_heads=num_heads, mlp_ratio=mlp_ratio)
         self._mask_cache: dict = {}
-
-    def train(self, mode: bool = True):
-        super().train(mode)
-        self.backbone.eval()
-        return self
 
     # ------------------------------------------------------------------ pieces
     def clip_coords(self, num_tubelets: int, batch: int, device) -> torch.Tensor:
@@ -236,76 +201,53 @@ class GazeWorldModel(nn.Module):
         scene, head = self.sim(scene_feat.flatten(0, 1), head_feat.flatten(0, 1), tub_boxes)
         return scene_feat, scene.view(b, t_tok, -1, self.dim), head.view(b, t_tok, -1, self.dim)
 
-    def _gaze(self, heads: GazeHeads, g: torch.Tensor, head_front: torch.Tensor):
-        b, t, n_tok = g.shape[:3]
-        hm, io = heads(g.reshape(b * t, n_tok, self.dim), head_front.reshape(b * t, self.dim))
-        return hm.view(b, t, *hm.shape[-2:]), io.view(b, t)
-
     # ------------------------------------------------------------------ forward
-    def observe(self, scene: torch.Tensor, head: torch.Tensor) -> Dict[str, torch.Tensor]:
-        """Observed clip: gaze per tubelet and shift detection."""
-        b, t_obs, n_tok = scene.shape[:3]
-        h = scene.reshape(b, t_obs * n_tok, self.dim)
-        coords = self.clip_coords(t_obs, b, h.device)
-        for blk in self.trunk:
-            h = blk(h, coords, None)
-        g = h.view(b, t_obs, n_tok, self.dim)
-        hm, io = self._gaze(self.gaze, g, head[:, :, 0])
-        obs = {"scene": g, "head": head, "heatmap_logits": hm, "inout": torch.sigmoid(io)}
-        return {"heatmap_logits": hm, "inout_logits": io,
-                "detect_logits": self.detect_head(obs, None, self.n_front, self.scene_grid)}
-
-    def forecast(self, z: torch.Tensor, scene: torch.Tensor, head: torch.Tensor) -> Dict[str, torch.Tensor]:
-        """Next second: future gaze per tubelet, shift forecasting and the latent prediction."""
-        f = self.forecaster
-        t_fut = self.num_future_frames // self.tubelet_size
-        b, t_obs, n_tok = scene.shape[:3]
-        add = f.enc_proj(z).to(scene.dtype)                                          # zero at the prefix positions
-        x = scene + torch.cat((add.new_zeros(b, t_obs, self.n_front, self.dim), add), dim=2)
-        x = torch.cat((x, x[:, -1:].expand(b, t_fut, n_tok, self.dim) + f.future_embed.to(x.dtype)), dim=1)
-        t_all = t_obs + t_fut
-        coords = self.clip_coords(t_all, b, x.device)
-        mask = self.attention_mask(t_obs, t_fut, n_tok, x.device)
-        h = x.reshape(b, t_all * n_tok, self.dim)
-        for blk in f.trunk:
-            h = blk(h, coords, mask)
-        w = h
-        for blk in f.world:
-            w = blk(w, coords, mask)
-        h, w = h.view(b, t_all, n_tok, self.dim), w.view(b, t_all, n_tok, self.dim)
-        g = torch.cat((h[:, :t_obs], w[:, t_obs:]), dim=1)                          # observed <- trunk, future <- world
-        head_front = head[:, :, 0]                                                   # future positions reuse the last one
-        head_front = torch.cat((head_front, head_front[:, -1:].expand(b, t_fut, self.dim)), dim=1)
-        hm, io = self._gaze(f.gaze, g, head_front)
-        obs = {"scene": g[:, :t_obs], "head": head, "heatmap_logits": hm[:, :t_obs], "inout": torch.sigmoid(io[:, :t_obs])}
-        fut = {"scene": g[:, t_obs:], "heatmap_logits": hm[:, t_obs:], "inout": torch.sigmoid(io[:, t_obs:])}
-        obs_mean = F.layer_norm(z.mean(dim=1, keepdim=True), (z.shape[-1],))
-        return {"future_heatmap_logits": hm[:, t_obs:], "future_inout_logits": io[:, t_obs:],
-                "forecast_logits": f.shift_head(obs, fut, self.n_front, self.scene_grid),
-                "latent_pred": f.latent_head(f.world_norm(w[:, t_obs:, self.n_front:])).float() + obs_mean}
-
-    def forward(self, images: torch.Tensor, head_images: torch.Tensor, bboxes: torch.Tensor,
-                future_images: Optional[torch.Tensor] = None) -> Dict[str, torch.Tensor]:
+    @torch.no_grad()
+    def forward(self, images: torch.Tensor, head_images: torch.Tensor, bboxes: torch.Tensor) -> Dict[str, torch.Tensor]:
         """
         images:        ``[B,3,16,S,S]`` observed scene clip, ImageNet-normalised (8 fps)
         head_images:   ``[B,3,16,h,h]`` head crops of the specified person
         bboxes:        ``[B,16,4]``     normalised xyxy head boxes
-        future_images: ``[B,3,8,S,S]``  optional, only to form the latent-prediction target (training)
 
         Returns per-tubelet logits (each tubelet covers two frames): ``heatmap_logits`` / ``inout_logits`` for the
         observed clip ``[B,8,...]``, ``future_heatmap_logits`` / ``future_inout_logits`` ``[B,4,...]``, window-level
-        ``detect_logits`` ``[B,1+3]`` and ``forecast_logits`` ``[B,2]``, and ``latent_pred`` ``[B,4,P,C]``.
+        ``detect_logits`` ``[B,1+3]`` and ``forecast_logits`` ``[B,2]``.
         """
         if images.shape[2] != self.num_obs_frames:
             raise ValueError(f"expected {self.num_obs_frames} observed frames, got {images.shape[2]}")
+        t_fut = self.num_future_frames // self.tubelet_size
         z, scene, head = self.condition(images, head_images, bboxes)
+        b, t_obs, n_tok = scene.shape[:3]
         z = z.flatten(3).transpose(2, 3)                                             # [B,To,P,C] raw encoder features
-        out = {**self.observe(scene, head), **self.forecast(z, scene, head)}
-        if future_images is not None:
-            with torch.no_grad():
-                zf = self.backbone(future_images).float().flatten(3).transpose(2, 3)
-            out["latent_target"] = F.layer_norm(zf, (zf.shape[-1],)).detach()
-            out["latent_persistence"] = F.layer_norm(z[:, -1:], (z.shape[-1],))
+
+        add = self.enc_proj(z).to(scene.dtype)                                       # zero at the prefix positions
+        x = scene + torch.cat((add.new_zeros(b, t_obs, self.n_front, self.dim), add), dim=2)
+        x = torch.cat((x, x[:, -1:].expand(b, t_fut, n_tok, self.dim) + self.future_embed.to(x.dtype)), dim=1)
+        t_all = t_obs + t_fut
+        coords = self.clip_coords(t_all, b, x.device)
+        mask = self.attention_mask(t_obs, t_fut, n_tok, x.device)
+        h = x.reshape(b, t_all * n_tok, self.dim)
+        for blk in self.trunk:
+            h = blk(h, coords, mask)
+        w = h
+        for blk in self.world:
+            w = blk(w, coords, mask)
+        h, w = h.view(b, t_all, n_tok, self.dim), w.view(b, t_all, n_tok, self.dim)
+        g = torch.cat((h[:, :t_obs], w[:, t_obs:]), dim=1)                          # observed <- trunk, future <- world
+
+        head_front = head[:, :, 0]                                                   # future positions reuse the last one
+        head_front = torch.cat((head_front, head_front[:, -1:].expand(b, t_fut, self.dim)), dim=1)
+        hm, io = self.gaze(g.reshape(b * t_all, n_tok, self.dim), head_front.reshape(b * t_all, self.dim))
+        hm, io = hm.view(b, t_all, *hm.shape[-2:]), io.view(b, t_all)
+
+        obs = {"scene": g[:, :t_obs], "head": head, "heatmap_logits": hm[:, :t_obs], "inout": torch.sigmoid(io[:, :t_obs])}
+        fut = {"scene": g[:, t_obs:], "heatmap_logits": hm[:, t_obs:], "inout": torch.sigmoid(io[:, t_obs:])}
+        out = {
+            "heatmap_logits": hm[:, :t_obs], "inout_logits": io[:, :t_obs],
+            "future_heatmap_logits": hm[:, t_obs:], "future_inout_logits": io[:, t_obs:],
+            "detect_logits": self.detect_head(obs, None, self.n_front, self.scene_grid),
+            "forecast_logits": self.forecast_head(obs, fut, self.n_front, self.scene_grid),
+        }
         return out
 
     # ------------------------------------------------------------------ outputs
