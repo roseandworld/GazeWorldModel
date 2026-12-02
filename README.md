@@ -7,7 +7,7 @@
 <sup>1</sup>University of Illinois Urbana-Champaign &nbsp; <sup>2</sup>Google &nbsp; <sup>\*</sup>Equal contribution
 
 [![arXiv](https://img.shields.io/badge/arXiv-2611.31836-b31b1b.svg)](https://arxiv.org/abs/2611.31836)
-[![Project Page](https://img.shields.io/badge/Project-Page-1f72b8.svg)](#)
+[![Project Page](https://img.shields.io/badge/Project-Page-1f72b8.svg)](https://roseandworld.github.io/GazeWorldModel/)
 [![Models](https://img.shields.io/badge/%F0%9F%A4%97%20Models-coming%20soon-yellow.svg)](#model-zoo)
 [![License](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 
@@ -61,7 +61,7 @@ The model is in [`gwm/model.py`](gwm/model.py); SIM is in [`gwm/sim.py`](gwm/sim
 ## Installation
 
 ```bash
-git clone https://github.com/<org>/GazeWorldModel.git
+git clone https://github.com/roseandworld/GazeWorldModel.git
 cd GazeWorldModel
 conda create -n gwm python=3.12 -y && conda activate gwm
 # install PyTorch for your CUDA version first, see https://pytorch.org/get-started/locally/
