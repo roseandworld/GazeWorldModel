@@ -2,9 +2,11 @@
 
 # Gaze World Model
 
-**Jiawen Zhang<sup>1,\*</sup>, Houze Yang<sup>1,\*</sup>, Xu Cao<sup>1</sup>, Yifan Shen<sup>1</sup>, Zhongyi Zhou<sup>2</sup>, Steve Wong<sup>1</sup>, Ismini Lourentzou<sup>1</sup>, Inki Kim<sup>1</sup>, James M. Rehg<sup>1</sup>**
+**Jiawen Zhang<sup>1,\*</sup>, Houze Yang<sup>1,\*</sup>, Xu Cao<sup>1,&dagger;</sup>, Yifan Shen<sup>1</sup>, Zhongyi Zhou<sup>2</sup>, Steve Wong<sup>1</sup>, Ismini Lourentzou<sup>1</sup>, Inki Kim<sup>1</sup>, James M. Rehg<sup>1,&dagger;</sup>**
 
-<sup>1</sup>University of Illinois Urbana-Champaign &nbsp; <sup>2</sup>Google &nbsp; <sup>\*</sup>Equal contribution
+<sup>1</sup>University of Illinois Urbana-Champaign &nbsp; <sup>2</sup>Google &nbsp; <sup>\*</sup>Equal contribution &nbsp; <sup>&dagger;</sup>Corresponding authors
+
+Correspondence to: xucao2@illinois.edu, jrehg@illinois.edu
 
 [![arXiv](https://img.shields.io/badge/arXiv-2611.31836-b31b1b.svg)](https://arxiv.org/abs/2611.31836)
 [![Project Page](https://img.shields.io/badge/Project-Page-1f72b8.svg)](https://roseandworld.github.io/GazeWorldModel/)
