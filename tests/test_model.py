@@ -43,14 +43,16 @@ def test_output_shapes():
 
 
 def test_observed_outputs_ignore_future_queries():
+    """Observed gaze and detection do not depend on the future queries; the forecast does."""
     model = _model()
     x = _inputs()
     with torch.no_grad():
-        for blk in list(model.trunk) + list(model.world):          # non-trivial trunk / world blocks
+        f = model.forecaster
+        for blk in list(model.trunk) + list(f.trunk) + list(f.world):       # non-trivial trunk / world blocks
             for p in blk.parameters():
                 p.add_(0.05 * torch.randn_like(p))
         ref = model(*x)
-        model.future_embed.add_(1.0)
+        f.future_embed.add_(1.0)
         moved = model(*x)
     assert torch.allclose(ref["heatmap_logits"], moved["heatmap_logits"], atol=1e-5)
     assert torch.allclose(ref["detect_logits"], moved["detect_logits"], atol=1e-5)
