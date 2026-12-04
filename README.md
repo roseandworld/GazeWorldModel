@@ -131,7 +131,7 @@ import torch
 from gwm import build_gwm, prepare_window
 
 model = build_gwm("gwm_vitl", "checkpoints/vjepa2_1_vitl_dist_vitG_384.pt", "checkpoints/gwm_vitl.pth", "cuda")
-images, heads, boxes, _, _ = prepare_window(frame_paths, head_boxes)          # 16 frames at 8 fps
+images, heads, boxes, _ = prepare_window(frame_paths, head_boxes)          # 16 frames at 8 fps
 with torch.no_grad():
     out = model(images[None].cuda(), heads[None].cuda(), boxes[None].cuda())
 prob = model.postprocess(out)   # heatmap, inout, future_heatmap, future_inout, shift_prob, shift_type_probs, future_shift_prob

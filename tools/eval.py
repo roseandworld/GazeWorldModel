@@ -37,8 +37,8 @@ HORIZONS = {"0.5s": FPS // 2 - 1, "1.0s": FPS - 1}          # future frame index
 
 
 class WindowIndex(Dataset):
-    def __init__(self, index: dict, roots: dict, num_obs: int, max_decode_side: int) -> None:
-        self.windows, self.roots, self.num_obs, self.max_decode_side = index["windows"], roots, num_obs, max_decode_side
+    def __init__(self, index: dict, roots: dict, num_obs: int) -> None:
+        self.windows, self.roots, self.num_obs = index["windows"], roots, num_obs
 
     def __len__(self) -> int:
         return len(self.windows)
@@ -47,13 +47,12 @@ class WindowIndex(Dataset):
         w = self.windows[i]
         root = Path(self.roots.get(w["source"], ""))
         frames = [str(root / f) for f in w["frames"][: self.num_obs]]
-        images, heads, boxes, scale, (width, height) = prepare_window(frames, w["boxes"][: self.num_obs],
-                                                                      max_decode_side=self.max_decode_side)
+        images, heads, boxes, (width, height) = prepare_window(frames, w["boxes"][: self.num_obs])
         n = len(w["frames"])
         gaze = np.full((n, 2), -1.0)
         for k, pt in enumerate(w.get("gaze") or [None] * n):
             if pt is not None:
-                gx, gy = pt[0] * scale / width, pt[1] * scale / height
+                gx, gy = pt[0] / width, pt[1] / height
                 if 0.0 <= gx <= 1.0 and 0.0 <= gy <= 1.0:
                     gaze[k] = (gx, gy)
         inout = [(-1 if v is None else int(v)) for v in (w.get("inout") or [None] * n)]
@@ -154,7 +153,7 @@ def main() -> None:
     roots = dict(r.split("=", 1) for r in a.root)
     model = build_gwm(cfg, a.vjepa_checkpoint, a.checkpoint, a.device)
     num_obs = model.num_obs_frames
-    data = WindowIndex(json.loads(Path(a.index).read_text(encoding="utf-8")), roots, num_obs, cfg["data"]["max_decode_side"])
+    data = WindowIndex(json.loads(Path(a.index).read_text(encoding="utf-8")), roots, num_obs)
     loader = DataLoader(data, batch_size=a.batch_size, num_workers=a.num_workers, collate_fn=collate)
     acc = Accumulator()
     with torch.no_grad():

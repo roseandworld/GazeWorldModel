@@ -68,7 +68,7 @@ def main() -> None:
     if len(frames) != model.num_obs_frames:
         raise SystemExit(f"need {model.num_obs_frames} observed frames at 8 fps, got {len(frames)}")
     boxes = json.loads(a.boxes.read_text()) if a.boxes else [a.box] * len(frames)
-    images, heads, bboxes, scale, _ = prepare_window(frames, boxes, max_decode_side=0)
+    images, heads, bboxes, _ = prepare_window(frames, boxes)
     with torch.no_grad():
         out = model(images[None].to(a.device), heads[None].to(a.device), bboxes[None].to(a.device))
     prob = GazeWorldModel.postprocess(out)

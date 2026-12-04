@@ -231,7 +231,7 @@ class RoPE3DSelfAttention(nn.Module):
 class RoPE3DBlock(nn.Module):
     """Pre-norm block with (t, y, x) RoPE self-attention over all tokens of a clip + SwiGLU MLP.
 
-    ``attn_mask`` (bool ``[L, L]`` or ``[B,1,L,L]``, True = may attend) enables block-causal variants."""
+    ``attn_mask`` (bool ``[L, L]`` or ``[B,1,L,L]``, True = may attend)."""
 
     def __init__(self, dim: int, num_heads: int, mlp_ratio: float = 4.0, drop_path: float = 0.0,
                  rope_dims=(8, 12, 12), rope_base: float = 100.0, act_layer=nn.GELU) -> None:
